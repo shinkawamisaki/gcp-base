@@ -89,7 +89,7 @@ gcp-base/
 │       └── factory/        # プロジェクト工場（各アプリ環境の払い出し）
 ├── infra/                  # 基盤オートメーション機能
 │   └── modules/            # 監査ボット, ライフサイクル管理
-├── logs/                   # ※このリポジトリには含めない（.gitignore 対象）。運用を始めたら各自で作成
+├── logs/                   # ※このリポジトリには含めない（.gitignore 対象）。使い方は「AIとのフィードバックループ」を参照
 │   ├── judgments.md        # 人間による判断の監査証跡（append-only）
 │   └── active_rules.md     # AIが読む判例集（upsert運用・行数一定）
 ├── modules/                # 再利用可能な Terraform モジュール群
@@ -206,7 +206,7 @@ WIF（GitHub連携）、予算通知、監視ボットなどを構築します�
 
 ## セキュリティ設計 (Security by Design)
 
-- **IPO対応のガバナンス**: `owner` は誰にも付けません。`editor` は、管理プロジェクトの Runner SA と、stg/audit 環境の Manager SA にだけ付けます（`prd` の SA は Viewer のみ。付ける箇所では、Checkov の skip に理由を書いています）。シークレットへのアクセスには、`prd-`/`infra-` プレフィックスで絞る IAM 条件（Conditions）を付けます。
+- **IPO対応のガバナンス**: `owner` は誰にも付けません。`editor` は、管理プロジェクトの Runner SA と、stg/audit 環境・sandbox（dev 環境）の Manager SA にだけ付けます（`prd` の SA は Viewer のみ。付ける箇所では、Checkov の skip に理由を書いています）。Runner SA に付けるプロジェクト単位のシークレット参照権限は、`prd-`/`infra-` プレフィックスの IAM 条件（Conditions）で絞ります（GitHub App や Slack 通知用など一部のシークレットは、シークレット単位で個別に付与しています）。
 - **完全鍵レスの不可逆化**: WIF による鍵レス運用に加え、組織ポリシー `iam.disableServiceAccountKeyCreation` / `iam.disableServiceAccountKeyUpload` で SA キーの作成・持ち込みを組織レベルで禁止し、長命クレデンシャルを構造的に排除。
 - **自律的レビュー**: コード変更はマージ前に AI (Gemini) が `AGENTS.md`・判例集に基づいて自律レビュー。判定は `RESULT: PASS` の明示一致を合格条件とし、審査基準は PR の base コミットから読み込んで「ルール自体を骨抜きにする PR」を骨抜き前のルールで検閲します（自己参照の遮断）。Vertex 障害時はリトライ＋モデル/リージョンのフォールバックで可用性を確保（別ベンダーは使用しません）。
     - **検閲不能時の挙動 (`STRICT_AI_VERIFY`)**: AIが検閲を実行**できない**場合（SDK欠落・Vertex APIエラー・想定外応答等）の扱いは環境変数 `STRICT_AI_VERIFY` で切り替えます。**OSS 既定は `false`（fail-open: 警告を出して続行）**で、導入のハードルを下げるための意図的な設定です。**本番運用では `true`（fail-closed: 検閲不能ならマージをブロック）を推奨**します。なお、AIが違反を**検知した**場合（`RESULT: FAIL`）は `STRICT_AI_VERIFY` の値に関わらず常にブロックされます（Draft PR を除く）。
@@ -221,6 +221,8 @@ AIによる自動検閲が厳しすぎる場合や、プロジェクト特有の
    - いつ誰がなぜ例外を許可したかという証跡を **Append-only** で全て残します。AIはこのファイルは読みません（コンテキストウィンドウの枯渇を防ぐため）。
 2. **`logs/active_rules.md`（AIに読ませる判例集）**
    - トピック（例: Draft PRの例外処理など）ごとに最新の判断のみを **Upsert（上書き）** して書き込みます。行数が無限に増えないため、AIへのコンテキスト供給を軽量かつコンパクトに保ちながら、過去の「判例」を憲法より優先して適用させることができます。
+
+> **このテンプレートでの使い方**: このリポジトリは `logs/` を同梱していません（`.gitignore` 対象）。AI 検閲官（`scripts/pr_reviewer.py`）は `logs/active_rules.md` を PR の base コミットから読むため、手元にあるだけのファイルは読まれません。判例を効かせるには、`git add -f logs/active_rules.md` で追跡し、PR でマージしてください（監査証跡の `logs/judgments.md` も一緒に追跡するのがおすすめです。公開リポジトリでは判断の内容も公開されます）。ファイルが無いときは判例なしで審査し、Cloud Build のログに警告が出ます。
 
 ## 初期セットアップのヒント (Tips)
 
