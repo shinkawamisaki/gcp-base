@@ -89,7 +89,7 @@ gcp-base/
 │       └── factory/        # プロジェクト工場（各アプリ環境の払い出し）
 ├── infra/                  # 基盤オートメーション機能
 │   └── modules/            # 監査ボット, ライフサイクル管理
-├── logs/
+├── logs/                   # ※このリポジトリには含めない（.gitignore 対象）。運用を始めたら各自で作成
 │   ├── judgments.md        # 人間による判断の監査証跡（append-only）
 │   └── active_rules.md     # AIが読む判例集（upsert運用・行数一定）
 ├── modules/                # 再利用可能な Terraform モジュール群
@@ -156,13 +156,13 @@ WIF（GitHub連携）、予算通知、監視ボットなどを構築します�
 {
   "apps": {
     "infra-audit": {
-      "is_audit_host": true,      // 👈 組織に1つだけ。管理チームが運用
+      "is_audit_host": true,
       "environments": ["audit"],
       "github_repo": "your-org/infra-repo"
     },
     "my-app": {
-      "is_audit_host": false,     // 👈 通常のアプリは常に false
-      "environments": ["stg", "prd"], // 👈 必要な環境だけ指定
+      "is_audit_host": false,
+      "environments": ["stg", "prd"],
       "budget_amount": 50000,
       "github_repo": "your-org/my-app-repo"
     }
@@ -170,6 +170,9 @@ WIF（GitHub連携）、予算通知、監視ボットなどを構築します�
   "sandboxes": {}
 }
 ```
+- `is_audit_host`: 組織に 1 つだけ `true` にします（管理チームが運用するプロジェクト）。通常のアプリは `false` です。
+- `environments`: 必要な環境だけを指定します。
+
 2.  **ディレクトリ移動**: `cd governance/admin/factory/`
 3.  **初期化と適用**:
     ```bash
@@ -203,12 +206,12 @@ WIF（GitHub連携）、予算通知、監視ボットなどを構築します�
 
 ## セキュリティ設計 (Security by Design)
 
-- **IPO対応のガバナンス**: `owner` や `editor` などの強い基本ロールを排除し、原則としてIAM条件(Conditions)を用いた時間的・スコープ的に限定された権限のみを使用。
+- **IPO対応のガバナンス**: `owner` は誰にも付けません。`editor` は、管理プロジェクトの Runner SA と、stg/audit 環境の Manager SA にだけ付けます（`prd` の SA は Viewer のみ。付ける箇所では、Checkov の skip に理由を書いています）。シークレットへのアクセスには、`prd-`/`infra-` プレフィックスで絞る IAM 条件（Conditions）を付けます。
 - **完全鍵レスの不可逆化**: WIF による鍵レス運用に加え、組織ポリシー `iam.disableServiceAccountKeyCreation` / `iam.disableServiceAccountKeyUpload` で SA キーの作成・持ち込みを組織レベルで禁止し、長命クレデンシャルを構造的に排除。
 - **自律的レビュー**: コード変更はマージ前に AI (Gemini) が `AGENTS.md`・判例集に基づいて自律レビュー。判定は `RESULT: PASS` の明示一致を合格条件とし、審査基準は PR の base コミットから読み込んで「ルール自体を骨抜きにする PR」を骨抜き前のルールで検閲します（自己参照の遮断）。Vertex 障害時はリトライ＋モデル/リージョンのフォールバックで可用性を確保（別ベンダーは使用しません）。
     - **検閲不能時の挙動 (`STRICT_AI_VERIFY`)**: AIが検閲を実行**できない**場合（SDK欠落・Vertex APIエラー・想定外応答等）の扱いは環境変数 `STRICT_AI_VERIFY` で切り替えます。**OSS 既定は `false`（fail-open: 警告を出して続行）**で、導入のハードルを下げるための意図的な設定です。**本番運用では `true`（fail-closed: 検閲不能ならマージをブロック）を推奨**します。なお、AIが違反を**検知した**場合（`RESULT: FAIL`）は `STRICT_AI_VERIFY` の値に関わらず常にブロックされます（Draft PR を除く）。
 - **WIF の厳格化**: 各リポジトリのブランチに対して最小権限の Service Account を紐づけ、ワイルドカード（*）による認証を禁止。
-- **組織監査ログの一元管理**: 組織レベルのデータアクセス監査ログ（`ADMIN_READ`/`DATA_READ`/`DATA_WRITE`）を、権限を持つ Runner SA 管轄の foundation で一本化し、二重管理・州の競合を排除。
+- **組織監査ログの一元管理**: 組織レベルのデータアクセス監査ログ（`ADMIN_READ`/`DATA_READ`/`DATA_WRITE`）を、権限を持つ Runner SA 管轄の foundation で一本化し、二重管理・state の競合を排除。
 
 ## AIとのフィードバックループ（判例集の二重運用）
 

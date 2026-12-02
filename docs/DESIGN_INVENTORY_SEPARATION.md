@@ -1,5 +1,7 @@
 # 設計書：プロジェクト台帳の物理分離 (apps.json / sandboxes.json)
 
+> **状態**: 提案（未実装）。現在の main では、`governance/admin/factory/inventory.json` の 1 ファイルでアプリとサンドボックスの両方を管理しています。
+
 ## 1. 背景と目的 (Rationale)
 
 現状、本基盤では `inventory.json` という単一のファイルで「正式なプロジェクト(Apps)」と「実験用のサンドボックス(Sandboxes)」の両方を管理しています。しかし、組織の成長に伴い以下の課題が顕在化します。
@@ -39,8 +41,9 @@
 # 正式プロジェクトはインフラチームの承認を必須とする
 /governance/admin/factory/apps.json  @infra-team
 
-# サンドボックスは全開発者に解放する（または特定の開発者グループを割り当てる）
-/governance/admin/factory/sandboxes.json  *
+# サンドボックスはコードオーナーのレビューを必須にしない
+# （所有者を書かない行は所有者なしになる。特定の開発者グループを割り当ててもよい）
+/governance/admin/factory/sandboxes.json
 ```
 
 ## 4. 移行手順 (Migration Path)
