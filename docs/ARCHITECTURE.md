@@ -10,7 +10,7 @@
 - **Admin領域 (`governance/admin`)**: 
     - 基盤プロジェクト、WIF、予算通知等のリソースを構築。
     - **Runner SA (`prd-terraform-runner-sa`)** が管理。
-    - State は `terraform/admin/state` で管理。
+    - State は tfstate バケット（`<管理プロジェクト ID>-tfstate`）に保存し、prefix は Foundation が `terraform/admin/foundation/state`、Project Factory が `terraform/admin/factory/state`（`.github/workflows/platform-admin.yml` が `terraform init -backend-config` で指定）。
 
 ## 2. 最小権限マトリクス 
 
@@ -107,7 +107,7 @@ Project Factory を通じて作成された本番（prd）および検証（stg�
 `AGENTS.md`（憲法）に定めた設計思想から逸脱した変更を未然に防ぐため、PR（Pull Request）の作成・更新時に Cloud Build 上で自動実行される AI検閲官（`scripts/pr_reviewer.py`）を提供しています。AI検閲官は **Vertex AI を ADC で呼び出すキーレス構成**で、API キーを持ちません。
 - **設計思想との整合性チェック**: Gemini が `AGENTS.md` と PR の差分を比較し、職務分掌や最小権限の原則に反する変更を検知します。不合格の場合は PR に「AI検閲官からのアドバイス」として自動コメントします。
 - **フェイルクローズ判定（`STRICT_AI_VERIFY=true` のとき。未指定時の既定は `false` で、その場合は警告を出して続行）**: 出力が `RESULT: PASS` と明示的に一致した場合だけを合格とし、PASS/FAIL のいずれにも一致しない出力は「検閲不能」として **error でマージをブロック**します（従来の「`RESULT: FAIL` を含まなければ合格」という判定は、プロンプトインジェクションや出力形式の崩れがあると合格になってしまうため廃止）。PR の diff は `<diff>` デリミタで囲み、diff 内に埋め込まれた指示を実行しないようプロンプトで明示します（プロンプトインジェクション対策）。
-- **審査基準は base コミットから読む**: 検閲基準（`AGENTS.md` / `logs/active_rules.md`）を PR 適用後ではなく **PR の base コミット**から取得します。ルールを緩める・削除する PR も変更前のルールで審査されるため、PR の中でルールを消して、その PR 自身の違反を見逃させることはできません（diff 自体は従来どおり PR から取得）。
+- **審査基準は base コミットから読む**: 検閲基準（`AGENTS.md` / `logs/active_rules.md`）を PR 適用後ではなく **PR の base コミット**から取得します。ルールを緩める・削除する PR も変更前のルールで審査されるため、PR の中でルールを消して、その PR 自身の違反を見逃させることはできません（diff 自体は従来どおり PR から取得）。ただし GitHub API が一時的なエラー（429・5xx・通信例外）を返したときだけは、警告を出して PR 側の版を読むため、この保証は成り立ちません（404 などの恒久的なエラーでは PR 側の版は読みません）。
 - **Draft PR の扱い（判例 DX-001）**: Draft PR は FAIL でも Failure にせず、Status Check を **Pending** にします（Draft PR はもともとマージできないため、Pending でも作業は止まりません）。Success にすると、Ready for Review にしたときに再検閲が実行されず、FAIL のまま必須チェックを通過してしまうためです。Pending なら、Ready for Review にした後、再実行で PASS になるまでマージできません。
 - **可用性の多層化（判例 OPS-008）**: fail-closed ゲートが Vertex 障害時にマージを止め続けないよう、①同一構成リトライ（バックオフ付き）→ ②フォールバックモデル（`gemini-2.5-pro`）→ ③フォールバックリージョン（`global`）の順に**同一 ADC の範囲で**自動切替します。**別ベンダーの AI は使いません**（writer=Claude / reviewer=Gemini の独立性維持・新規資格情報を増やさないため）。全構成が失敗した場合のみ `STRICT_AI_VERIFY` の設定に従い（true ならマージをブロック）、長時間障害は break-glass 手順（管理者バイパス＋証跡＋復旧後の再検閲）で対応します。
 - **変更記録の自動生成とGCS保存**: 承認（PASS）された変更については、AI が「誰が、何のために、どのような変更をしたか」を説明する変更記録（`pr_reviewer.py` のログでは「逆引き仕様書」と表示）を自動生成し、Gitリポジトリの肥大化を防ぐため、リポジトリにはコミットせず GCS バケット (`gs://[PROJECT_ID]-changelog-store`) にアップロードし、IPO 審査の証跡とします。

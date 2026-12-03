@@ -184,10 +184,10 @@ WIF（GitHub連携）、予算通知、死活監視（Uptime Check）などを�
 
 ## 運用フェーズの手順
 
-運用に入った後は、変更したいファイルを修正して PR を作成し、必須チェックを通過して `main` にマージされると自動でデプロイされます。
+運用に入った後は、変更したいファイルを修正して PR を作成し、必須チェックを通過して `main` にマージされると、`.github/workflows/platform-admin.yml` が自動で `terraform apply` します。
 
 - **プロジェクトを追加したい**: `governance/admin/factory/inventory.json` を更新して PR を作成。
-- **インフラ構成を変えたい**: `modules/` や `infra/` のコードを修正して PR を作成。
+- **インフラ構成を変えたい**: `governance/admin/` や `modules/` のコードを修正して PR を作成。ただし、`infra/` 配下や、変更検知の対象外の `modules/app_base`・`modules/function_base` だけを変えた場合は自動では apply されないので、マージ後に `platform-admin.yml` を手動実行（workflow_dispatch）してください。
 
 ### ⚠️ プロジェクトを削除・変更したい場合
 誤削除防止のため、通常のアプリプロジェクトには削除保護 (`PREVENT`) がデフォルトでかかっています。プロジェクトを削除する（またはアプリ名を変更する）には、以下の **2ステップ** が必要です。

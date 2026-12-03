@@ -246,4 +246,4 @@ GitHub Code Scanning
   * **eval（条件付き強制ゲート）:** 検閲基準（`AGENTS.md` / `logs/active_rules.md` / `prompts/` / `evals/`）を変更する PR でのみ、D と同一ビルド内（`scripts/run_evals_ci.sh`）でゴールデンセット回帰テストを実行し、全ケース合格しないとマージ不可。無関係な PR では実行しない（§4.3 参照）
 
 ### Layer 1 の確実な運用（仕組み化）
-Layer 1 は開発者のローカル環境に依存するため、pre-commit をインストールし忘れると、検査されないままコミットされるリスクがある。これを防ぐため、本プロジェクトでは**初期セットアップスクリプト（`scripts/bootstrap.sh`等）が `pre-commit` をインストールし、`pre-commit install` でフックを設定する**ようにしている。
+Layer 1 は開発者のローカル環境に依存するため、pre-commit をインストールし忘れると、検査されないままコミットされるリスクがある。これを防ぐため、本プロジェクトでは**初期セットアップスクリプト（`scripts/bootstrap.sh`）が `pre-commit` をインストールし、`pre-commit install` でフックを設定する**ようにしている。ただし `pre-commit` も `pip3` も無い環境では、スクリプトは警告を出すだけでフックを設定しないので、警告に従って `pre-commit` をインストールし、`pre-commit install` を実行する。

@@ -98,5 +98,5 @@ IPO 審査における「内部統制」の要件を満たすため、SA を役�
 
 ### 6.1 削除保護メカニズム (`PREVENT`)
 - **デフォルト保護**: 通常のアプリプロジェクトには `deletion_policy = PREVENT` が設定されています。`inventory.json` から定義を削除しただけでは、Terraform は削除を拒否しエラーを返します。
-- **削除時の明示指定**: プロジェクトを削除するには、管理者が内容を精査した上で、明示的に `-var="deletion_policy=DELETE"` フラグを付けて `terraform apply` を手動実行する必要があります。
+- **削除時の明示指定**: 通常のアプリのプロジェクトを削除するには、管理者が内容を精査した上で、明示的に `-var="deletion_policy=DELETE"` フラグを付けて `terraform apply` を手動実行する必要があります。サンドボックスは `deletion_policy` が `DELETE` に固定されているため、`inventory.json` から定義を削除すると、次の Project Factory の apply でプロジェクトも削除されます。
 - **二重のロック (Lien)**: Terraform の保護に加え、GCP リソースレベルでの Lien（削除防止ロック）により、コンソールからの誤ったプロジェクト削除も拒否されます。

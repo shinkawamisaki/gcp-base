@@ -47,10 +47,10 @@
 
 ## 3. デプロイの実行
 
-`apps/sample-app` のワークフローは、GitHub Variables を自動的に読み込み、**「インフラ（Terraform）」と「アプリプログラム（gcloud等）」** を適切な順序でデプロイします。
+`apps/sample-app` のワークフローは、GitHub Variables を自動的に読み込み、**インフラ（Terraform）**をデプロイします。**アプリプログラムのデプロイ処理は、テンプレートには入っていません**（`_deploy_template.yml` の `Deploy Application` ステップはメッセージを出力するだけです）。アプリのデプロイ（gcloud など）は、このステップに各自で追加してください。
 
 ### 3.1 通常デプロイ (`app_deploy.yml`)
-このワークフローは、DEV → STG → PRD の順にデプロイし、未設定の環境はスキップします。
+このワークフローは、`main` への push では DEV → STG の順にデプロイし、未設定の環境はスキップします。PRD は、`workflow_dispatch` で `target_env=prd` を指定して手動実行したときだけデプロイされます。この実行では DEV と STG はスキップされるので、前段の環境での確認は、それまでの push のデプロイで済ませておきます。
 
 #### デプロイの流れ
 1.  **DEV環境 (自動)**: `main` ブランチへのプッシュで自動実行されます。
