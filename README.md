@@ -187,7 +187,10 @@ WIF（GitHub連携）、予算通知、死活監視（Uptime Check）などを�
 運用に入った後は、変更したいファイルを修正して PR を作成し、必須チェックを通過して `main` にマージされると、`.github/workflows/platform-admin.yml` が自動で `terraform apply` します。
 
 - **プロジェクトを追加したい**: `governance/admin/factory/inventory.json` を更新して PR を作成。
-- **インフラ構成を変えたい**: `governance/admin/` や `modules/` のコードを修正して PR を作成。ただし、`infra/` 配下や、変更検知の対象外の `modules/app_base`・`modules/function_base` だけを変えた場合は自動では apply されないので、マージ後に `platform-admin.yml` を手動実行（workflow_dispatch）してください。
+- **インフラ構成を変えたい**: コードを修正して PR を作成。`platform-admin.yml` が apply するのは、Foundation（`governance/admin/foundation`）と Project Factory（`governance/admin/factory`）の 2 つの構成だけです。
+  - マージ時に自動で apply されるのは、変更検知の対象のパスが変わったときだけです。対象は、Foundation が `governance/admin/foundation/`・`modules/api_base`・`modules/billing_base`・`modules/monitoring_base`・`modules/security_base`、Project Factory が `governance/admin/factory/`・`modules/project_factory`・`modules/vpc_base` です（`.github/workflows/platform-admin.yml` 自体を変えたときは両方）。
+  - `infra/modules/weekly_check`・`infra/modules/sandbox_lifecycle` は Project Factory から使われていますが、変更検知の対象ではありません。これらだけを変えたときは、マージ後に `platform-admin.yml` を手動実行（workflow_dispatch）してください。
+  - 2 つの構成のどちらからも使われていないファイル（`governance/admin/` 直下のファイル、`modules/app_base`・`modules/function_base`・`modules/vpc_base`、`infra/` のほかのディレクトリなど）は、手動実行しても apply されません。
 
 ### ⚠️ プロジェクトを削除・変更したい場合
 誤削除防止のため、通常のアプリプロジェクトには削除保護 (`PREVENT`) がデフォルトでかかっています。プロジェクトを削除する（またはアプリ名を変更する）には、以下の **2ステップ** が必要です。
