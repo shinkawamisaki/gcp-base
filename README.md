@@ -1,40 +1,40 @@
 # GCP-base: Google Cloud 基盤構築キット
 
-「ベンチャーの基盤」を前提に設計したGCPの基盤構築キットです。ベンチャーだから「開発スピードは落としたくない」としながらも「いつかのIPO」や「お客さんの個人情報を扱う」ためのセキュリティとガバナンスを担保しています。
+ベンチャー企業向けに設計した GCP の基盤構築キットです。開発スピードを落とさずに、IPO 審査や顧客の個人情報の取り扱いで求められるセキュリティとガバナンス（職務分掌・監査証跡・削除保護など）を最初から組み込んでいます。
 
 ## 主な機能 (Core Features)
 
 1.  **GitOps によるProject Factory**
     - `inventory.json` を更新することで、プロジェクト作成から WIF・予算設定まで自動実行します。
-2.  **台帳同期型サンドボックス**
-    - 期限が来ると「台帳（Git）」と「実体（GCP）」を自動でクリーンアップして、ゾンビ化を物理的に防止します。
+2.  **期限付きサンドボックスの自動削除**
+    - 期限が来たサンドボックスは `inventory.json` から定義を自動で削除し、Terraform が GCP 上のプロジェクトも削除するため、使われないプロジェクトが残って課金され続けることを防ぎます。
 3.  **職務分掌による安全なデプロイ**
-    - 本番の書き換えを中央の Runner に集約しました。最小権限（Viewer）での安全なアプリ運用を強制します。
+    - 本番環境への変更は管理プロジェクトの Runner SA（`prd-terraform-runner-sa`）だけが行い、各アプリの本番プロジェクトの SA には Viewer 権限しか付けません。
 4.  **AI による週次セキュリティ監査**
-    - Gemini 2.5-flash が「今すぐ対応すべき Top 5」を抽出してSlack 通知でおしらせします。
+    - Gemini 2.5 Flash が「今すぐ対応すべき Top 5」を抽出して Slack に通知します。
 5.  **開発者向け自動セットアップ**
-    - プロジェクト完成時、開発者はサンプルキットをDLするだけでWIFによるapply/deployが可能に。
-6.  **AI 駆動型クロス検証 (Cloud Build CI)**
-    - Gemini 2.5-flash が Pull Request 作成時に設計思想 (`AGENTS.md`) および過去の人間判断 (`logs/active_rules.md`) との整合性を自動レビュー。承認された変更の逆引き仕様書（変更証跡）を自動生成してGCSバケットに直送・保存し、検証結果を GitHub PR コメントとしてフィードバック（Suggested Changes 含む）します。
+    - プロジェクトの作成が完了すると、開発者は `apps/sample-app` を自分のアプリリポジトリにコピーするだけで、WIF による apply・デプロイができます。
+6.  **AI による PR 自動レビュー (Cloud Build CI)**
+    - AI検閲官（`scripts/pr_reviewer.py`。Status 名は `AI-Verifier`）が Gemini 2.5 Flash を使い、Pull Request 作成時に設計思想 (`AGENTS.md`) および判例（`logs/active_rules.md`。過去の人間の判断）との整合性を自動レビュー。PASS した変更は「誰が・何のために・どのような変更をしたか」をまとめた変更記録（`pr_reviewer.py` のログでは「逆引き仕様書」と表示）を自動生成して GCS バケットにアップロードし、検証結果を GitHub PR コメントとしてフィードバック（Suggested Changes 含む）します。
 7.  **CIS GCP ベースライン Checkov (governance / modules)**
     - Google Cloud CIS Benchmark に基づく Checkov が `governance/` と `modules/` を対象に MEDIUM 以上の脆弱性をハードフェイルでブロック。客観的なIAM・ネットワーク・削除保護チェックはツールに委譲し、AIは設計判断に集中します。
 8.  **Datadog メトリクス監視（ON/OFF 切り替え可）**
-    - AI検閲の結果（pass/fail）を `result` / `category` / `author` 等のリッチなタグ付きで Datadog へ送信。`DATADOG_ENABLED=false` 1行で無効化可能。
-9.  **AI レビュアーの回帰テスト（promptfoo evals）**
-    - 「AIにレビューさせているが、そのAI自身の精度は誰が保証するのか？」への答え。AI検閲官の判定精度をゴールデンセット（合格/不合格にすべき diff・**プロンプトインジェクション耐性ケース含む**）への回帰テストで機械検証します。本番と同一のプロンプトをテストし、検閲基準を変更する PR では CI が自動実行（全ケース合格しないとマージ不可）。判定は決定的文字列マッチのみで LLM-as-a-judge を使わないため判定側の AI 課金はゼロ（実行コストはテスト対象の Gemini 呼び出し分の Vertex AI 従量課金のみ）・promptfoo はサインアップ不要の OSS（`evals/` 参照）。
+    - AI検閲官の判定結果（pass/fail）を `result` / `category` / `author` 等のタグ付きで Datadog へ送信。`cloudbuild-pr.yaml` の `DATADOG_ENABLED` を `false` にすると送信しません。
+9.  **AI検閲官の回帰テスト（promptfoo evals）**
+    - 「AIにレビューさせているが、そのAI自身の精度は誰が保証するのか？」への答え。AI検閲官の判定精度をゴールデンセット（合格/不合格にすべき diff・**プロンプトインジェクション耐性ケース含む**）への回帰テストで機械検証します。本番と同一のプロンプトをテストし、検閲基準を変更する PR では CI が自動実行（全ケース合格しないとマージ不可）。判定は決定的文字列マッチのみで LLM-as-a-judge を使わないため判定側の AI 課金はゼロです（実行コストはテスト対象の Gemini 呼び出し分の Vertex AI 従量課金のみ）。promptfoo はサインアップ不要の OSS です（`evals/` 参照）。
 
 ## AI オーケストレーション全体像 (Architecture Overview)
 
-上記の機能群は、「開発者のリズムを止めない反射層（ローカル）」と「回避不能な熟考層（Cloud Build CI）」を組み合わせた、PR ベースの非同期フィードバックループとして連携します。
+上記の機能群は、コミット時にローカルで動く Layer 1（pre-commit）と、PR 作成時に動く Layer 2（GitHub Actions と Cloud Build の必須チェック）の 2 段階で連携します。
 
 ```mermaid
 graph TD
-    subgraph "1. 反射層: ローカル環境 (Fast)"
+    subgraph "1. Layer 1: ローカル環境 (pre-commit)"
         A[開発者] -->|git commit| B(Pre-commit: gitleaks/Checkov)
         B -->|git push| C(Pull Request 作成)
     end
 
-    subgraph "2. 熟考層: Cloud Build 非同期検証 (Deep)"
+    subgraph "2. Layer 2: Cloud Build 非同期検証 (PR 時)"
         C --> D[Cloud Build 起動 / コンテナ実行]
         D --> E{AI検閲官: Gemini 2.5 Flash}
         E -->|AGENTS.md 違反| F[PRに修正案を自動コメント ❌]
@@ -42,14 +42,14 @@ graph TD
     end
 
     subgraph "3. 証跡の自動生成 (AI Documentation)"
-        G --> H[Gemini: 逆引き仕様書の生成]
+        G --> H[Gemini: 変更記録の生成]
         H --> I[(GCS: changelog-store)]
     end
 
     subgraph "4. 継続的インフラ監査 (weekly_check)"
         J[Cloud Scheduler] --> K(Cloud Functions)
         K --> L[GCP リソース/権限スキャン]
-        L --> M[Gemini: 膨大なログからTop5の脅威を抽出]
+        L --> M[Gemini: スキャン結果からTop5の脅威を抽出]
         M --> N[Slack 通知]
     end
 
@@ -86,7 +86,7 @@ gcp-base/
 │   ├── org-policies/       # 【組織】組織ポリシー（ガードレール）
 │   └── admin/              # 【基盤】管理用リソース
 │       ├── foundation/     # 基盤共通（WIF, 予算通知, 監視, セキュリティ）
-│       └── factory/        # プロジェクト工場（各アプリ環境の払い出し）
+│       └── factory/        # Project Factory（各アプリ環境の払い出し）
 ├── infra/                  # 基盤オートメーション機能
 │   └── modules/            # 監査ボット, ライフサイクル管理
 ├── logs/                   # ※このリポジトリには含めない（.gitignore 対象）。使い方は「AIとのフィードバックループ」を参照
@@ -95,18 +95,18 @@ gcp-base/
 ├── modules/                # 再利用可能な Terraform モジュール群
 │   ├── project_factory/    # プロジェクト払い出しエンジン
 │   ├── billing_base/       # 予算アラート通知
-│   └── vpc_base/           # 疎結合な VPC 構築
+│   └── vpc_base/           # VPC・サブネット・ファイアウォールの構築
 ├── scripts/                # bootstrap.sh 等の自動化スクリプト
 └── README.md               # 本ファイル
 ```
 
 ## 構築手順 (初回セットアップ)
 
-### Step 1: 物理土台の作成 (Bootstrap)
-ルートディレクトリで初期スクリプトを実行してGCPプロジェクトと権限の土台を作ります。
+### Step 1: 初期リソースの作成 (Bootstrap)
+ルートディレクトリで `scripts/bootstrap.sh` を実行し、フォルダ階層・管理用プロジェクト・Runner SA・WIF プール・tfstate 用バケットを作成します。
 
-1. `governance/admin/terraform.tfvars` を作成。
-2. `governance/org-policies/terraform.tfvars` を作成。
+1. `governance/admin/terraform.tfvars.example` をコピーして `governance/admin/terraform.tfvars` を作成し、`project_id`・`org_id`・`billing_account_id`・`gh_org_name` などを自分の環境の値に書き換えます。
+2. 同様に `governance/org-policies/terraform.tfvars.example` をコピーして `governance/org-policies/terraform.tfvars` を作成し、`org_id`・`billing_account_id`・`billing_project_id` を書き換えます。
 3. ターミナル（ルートディレクトリ）で以下を実行:
    ```bash
    chmod +x scripts/*.sh
@@ -117,7 +117,7 @@ gcp-base/
    > **💰 AI 機能のコスト・リージョンについて**
    > 監査Bot の脅威 Top5 要約と PR 検閲は **Vertex AI (Gemini)** を利用するため、実行に応じた**課金が発生します**（キーレスの ADC 認証・`roles/aiplatform.user`）。導入前に以下を確認してください（いずれも `weekly_check` モジュールの terraform 変数で調整します）。
    > - **モデル / リージョンは変更可能**: 既定はモデル `gemini-2.5-flash`（低コスト帯）・リージョン `asia-northeast1`。データレジデンシーや課金要件に応じて変数 `gemini_model` / `vertex_location` で上書きできます（Cloud Function の `GEMINI_MODEL` / `VERTEX_LOCATION` 環境変数に反映されます）。
-   > - **コストを抑えたい / AI 不要な場合**: 変数 `enable_ai_summary = false` で AI 要約を無効化できます（スキャン①〜⑨や Slack 通知は動作し、AI 要約だけ省略）。
+   > - **コストを抑えたい / AI 不要な場合**: 変数 `enable_ai_summary = false` で AI 要約を無効化できます（Firewall・Storage・IAM など 9 項目のスキャンと Slack 通知は動作し、AI 要約だけ省略）。
    > - **呼び出し頻度は低め**: 監査Bot は既定で**週次**実行のため、標準的な利用なら `gemini-2.5-flash` で少額に収まります（実コストは利用リージョンの Vertex AI 料金に従います）。
 4. **Git フックの有効化**: gitleaks（シークレット検知）と Checkov（Terraform 静的解析）をコミット前にローカルで実行するため、以下のコマンドを実行します。
    ```bash
@@ -126,7 +126,7 @@ gcp-base/
    > **役割分担**: Layer 1（pre-commit）は開発者セーフティネットです。`--no-verify` で回避可能ですが、Layer 2（PR 時の GitHub Actions）が最終ゲートとして機能します。gitleaks と Checkov は両方に置くことで「早く気づく」と「確実に止める」を両立しています。
    > **必要なツール**: `brew install gitleaks` / `pip install checkov`（未インストールの場合はスキップして続行します）
 ### Step 2: ガードレールの展開 (Governance)
-組織全体のルール（ドメイン制限の緩和等）を適用します。
+組織ポリシー（ドメイン制限のマネージド制約 `iam.managed.allowedPolicyMembers` への移行、SA キーの作成・アップロード禁止など）を適用します。
 
 1. **ディレクトリ移動**: `cd governance/org-policies/`
 2. **初期化と適用**:
@@ -136,7 +136,7 @@ gcp-base/
    ```
 
 ### Step 3: 基盤共通リソースの展開 (Foundation)
-WIF（GitHub連携）、予算通知、監視ボットなどを構築します。
+WIF（GitHub連携）、予算通知、死活監視（Uptime Check）などを構築します。
 
 1. **ディレクトリ移動**: `cd governance/admin/foundation/`
 2. **初期化と適用**:
@@ -145,11 +145,11 @@ WIF（GitHub連携）、予算通知、監視ボットなどを構築します�
    terraform apply -var-file=../terraform.tfvars
    ```
 
-### Step 4: プロジェクト工場の展開 (Factory)
+### Step 4: Project Factory の展開 (Factory)
 各アプリケーション環境やサンドボックスを自動払い出しします。
 
-1.  **台帳の編集**: `governance/admin/factory/inventory.json` を開き、作成したいアプリ名や GitHub リポジトリ名を設定します。
-    *   💡 **重要**: `is_audit_host: true` は組織内で **必ず 1つのプロジェクトのみ** に設定してください。
+1.  **`inventory.json` の編集**: `governance/admin/factory/inventory.json` を開き、作成したいアプリ名や GitHub リポジトリ名を設定します。
+    *   💡 **重要**: `is_audit_host: true` は組織内で **必ず 1つのプロジェクトのみ** に設定してください。このアプリの `audit` 環境のプロジェクトに、週次セキュリティ監査（`weekly_check`）とサンドボックスの期限管理（`sandbox_lifecycle`）がデプロイされます。
 
 #### 📝 inventory.json の設定サンプル
 ```json
@@ -184,13 +184,13 @@ WIF（GitHub連携）、予算通知、監視ボットなどを構築します�
 
 ## 運用フェーズの手順
 
-運用に入った後は変更したい箇所のファイルを Push するだけで自動デプロイされます。
+運用に入った後は、変更したいファイルを修正して PR を作成し、必須チェックを通過して `main` にマージされると自動でデプロイされます。
 
-- **プロジェクトを追加したい**: `governance/admin/factory/inventory.json` を更新して Push。
-- **インフラ構成を変えたい**: `modules/` や `infra/` のコードを修正して Push。
+- **プロジェクトを追加したい**: `governance/admin/factory/inventory.json` を更新して PR を作成。
+- **インフラ構成を変えたい**: `modules/` や `infra/` のコードを修正して PR を作成。
 
 ### ⚠️ プロジェクトを削除・変更したい場合
-誤削除防止のため、通常のアプリプロジェクトには削除保護 (`PREVENT`) がデフォルトでかかっています。削除を完遂（またはアプリ名の変更）するには、以下の **2ステップ** が必要です。
+誤削除防止のため、通常のアプリプロジェクトには削除保護 (`PREVENT`) がデフォルトでかかっています。プロジェクトを削除する（またはアプリ名を変更する）には、以下の **2ステップ** が必要です。
 
 1.  **保護の解除 (Unlock)**:
     `inventory.json` は **変更せず**、以下のコマンドを実行して全プロジェクトの保護状態を `DELETE` に更新します。
@@ -202,38 +202,38 @@ WIF（GitHub連携）、予算通知、監視ボットなどを構築します�
     ```bash
     terraform apply -var-file=../terraform.tfvars -var="deletion_policy=DELETE"
     ```
-    ※ ステップ1を飛ばして JSON から削除すると、Terraform の仕様により保護が優先され、エラーとなります。
+    ※ ステップ1をスキップして JSON から削除すると、`deletion_policy` が `PREVENT` のままなので Terraform が削除を拒否し、エラーとなります。
 
 ## セキュリティ設計 (Security by Design)
 
 - **IPO対応のガバナンス**: `owner` は誰にも付けません。`editor` は、管理プロジェクトの Runner SA と、stg/audit 環境・sandbox（dev 環境）の Manager SA にだけ付けます（`prd` の SA は Viewer のみ。付ける箇所では、Checkov の skip に理由を書いています）。Runner SA に付けるプロジェクト単位のシークレット参照権限は、`prd-`/`infra-` プレフィックスの IAM 条件（Conditions）で絞ります（GitHub App や Slack 通知用など一部のシークレットは、シークレット単位で個別に付与しています）。
-- **完全鍵レスの不可逆化**: WIF による鍵レス運用に加え、組織ポリシー `iam.disableServiceAccountKeyCreation` / `iam.disableServiceAccountKeyUpload` で SA キーの作成・持ち込みを組織レベルで禁止し、長命クレデンシャルを構造的に排除。
-- **自律的レビュー**: コード変更はマージ前に AI (Gemini) が `AGENTS.md`・判例集に基づいて自律レビュー。判定は `RESULT: PASS` の明示一致を合格条件とし、審査基準は PR の base コミットから読み込んで「ルール自体を骨抜きにする PR」を骨抜き前のルールで検閲します（自己参照の遮断）。Vertex 障害時はリトライ＋モデル/リージョンのフォールバックで可用性を確保（別ベンダーは使用しません）。
+- **SA キーの禁止**: WIF によるキーレス認証に加え、組織ポリシー `iam.disableServiceAccountKeyCreation` / `iam.disableServiceAccountKeyUpload` で SA キーの作成・アップロードを組織レベルで禁止しているため、長期間有効な SA キーを発行できません。
+- **AI による自動レビュー**: コード変更はマージ前に AI検閲官（Gemini）が `AGENTS.md`・判例集に基づいて自動レビュー。判定は `RESULT: PASS` の明示一致を合格条件とします。審査基準（`AGENTS.md`・判例集）は PR の変更後ではなく base コミット時点のものを読み込むため、審査基準を緩める PR も、緩める前の基準で検閲されます。Vertex 障害時はリトライ＋モデル/リージョンのフォールバックで可用性を確保（別ベンダーは使用しません）。
     - **検閲不能時の挙動 (`STRICT_AI_VERIFY`)**: AIが検閲を実行**できない**場合（SDK欠落・Vertex APIエラー・想定外応答等）の扱いは環境変数 `STRICT_AI_VERIFY` で切り替えます。**OSS 既定は `false`（fail-open: 警告を出して続行）**で、導入のハードルを下げるための意図的な設定です。**本番運用では `true`（fail-closed: 検閲不能ならマージをブロック）を推奨**します。なお、AIが違反を**検知した**場合（`RESULT: FAIL`）は `STRICT_AI_VERIFY` の値に関わらず常にブロックされます（Draft PR を除く）。
 - **WIF の厳格化**: 各リポジトリのブランチに対して最小権限の Service Account を紐づけ、ワイルドカード（*）による認証を禁止。
-- **組織監査ログの一元管理**: 組織レベルのデータアクセス監査ログ（`ADMIN_READ`/`DATA_READ`/`DATA_WRITE`）を、権限を持つ Runner SA 管轄の foundation で一本化し、二重管理・state の競合を排除。
+- **組織監査ログの一元管理**: 組織レベルのデータアクセス監査ログ（`ADMIN_READ`/`DATA_READ`/`DATA_WRITE`）の設定は、必要な権限を持つ Runner SA が apply する `governance/admin/foundation` だけで管理し、複数の Terraform 構成から同じ設定を書き換えて State が競合しないようにしています。
 
-## AIとのフィードバックループ（判例集の二重運用）
+## AIとのフィードバックループ（判例を 2 つのファイルで管理）
 
-AIによる自動検閲が厳しすぎる場合や、プロジェクト特有の例外を許可する場合、AI同士で勝手に妥協せず人間に判断を仰ぎます。その際の「人間が下した判断」は、**監査証跡とAIコンテキスト供給の要件の違いを分離**するため、以下の2つのファイルで運用されます。
+AI検閲官の判定が厳しすぎる場合や、プロジェクト特有の例外を許可する場合は、コードを書く AI と AI検閲官のやり取りだけで基準を緩めず、人間が判断します。人間の判断は、監査証跡として全件残す用途と AI に読ませる用途で必要な形が違うため、以下の 2 つのファイルに分けて記録します。
 
 1. **`logs/judgments.md`（IPO監査用の証跡）**
    - いつ誰がなぜ例外を許可したかという証跡を **Append-only** で全て残します。AIはこのファイルは読みません（コンテキストウィンドウの枯渇を防ぐため）。
 2. **`logs/active_rules.md`（AIに読ませる判例集）**
    - トピック（例: Draft PRの例外処理など）ごとに最新の判断のみを **Upsert（上書き）** して書き込みます。行数が無限に増えないため、AIへのコンテキスト供給を軽量かつコンパクトに保ちながら、過去の「判例」を憲法より優先して適用させることができます。
 
-> **このテンプレートでの使い方**: このリポジトリは `logs/` を同梱していません（`.gitignore` 対象）。AI 検閲官（`scripts/pr_reviewer.py`）は、`logs/active_rules.md` を PR の base コミットから読みます。そのため、手元にあるだけのファイルは読まれません（例外として、GitHub API が一時的なエラー（429・5xx・通信例外）を返したときだけ、警告を出して PR 側の版を読みます）。判例を効かせるには、`git add -f logs/active_rules.md` で追跡し、PR でマージしてください（監査証跡の `logs/judgments.md` も一緒に追跡するのがおすすめです。公開リポジトリでは判断の内容も公開されます）。base にファイルが無いとき（404 など）は判例なしで審査し、Cloud Build のログに警告が出ます。
+> **このテンプレートでの使い方**: このリポジトリは `logs/` を同梱していません（`.gitignore` 対象）。AI検閲官（`scripts/pr_reviewer.py`）は、`logs/active_rules.md` を PR の base コミットから読みます。そのため、手元にあるだけのファイルは読まれません（例外として、GitHub API が一時的なエラー（429・5xx・通信例外）を返したときだけ、警告を出して PR 側の版を読みます）。判例を効かせるには、`git add -f logs/active_rules.md` で追跡し、PR でマージしてください（監査証跡の `logs/judgments.md` も一緒に追跡するのがおすすめです。公開リポジトリでは判断の内容も公開されます）。base にファイルが無いとき（404 など）は判例なしで審査し、Cloud Build のログに警告が出ます。
 
 ## 初期セットアップのヒント (Tips)
 
-- **GitHub App (推奨):** サンドボックスの自動削除機能（Git台帳更新）および GitHub Variables の自動同期に使用します。ガバナンスの観点から、特定のリポジトリにのみ権限を絞った GitHub App の利用を強く推奨します。
+- **GitHub App (推奨):** サンドボックスの自動削除機能（`inventory.json` の更新）および GitHub Variables の自動同期に使用します。ガバナンスの観点から、特定のリポジトリにのみ権限を絞った GitHub App の利用を強く推奨します。
 
     - **必要な 3 要素**:
         - `App ID`: App の基本情報ページに記載されている数字。
         - `Private Key`: 生成・ダウンロードした `.pem` ファイルの中身（全文）。
         - `Installation ID`: App を Organization/Repository にインストールした際の URL 末尾にある数字。
     - **推奨される権限 (Repository permissions)**:
-        - `Contents`: **Read & write** (台帳 `inventory.json` の自動更新用)
+        - `Contents`: **Read & write** (`inventory.json` の自動更新用)
         - `Actions`: **Read & write** (削除ワークフローのトリガー用)
         - `Variables`: **Read & write** (プロジェクト作成時の変数自動同期用)
     - **設定方法**: `scripts/setup_secrets.sh` を実行し、上記 3 つの値を入力してください。
