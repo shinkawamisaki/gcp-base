@@ -47,10 +47,12 @@
 
 ## 3. デプロイの実行
 
-`apps/sample-app` のワークフローは、GitHub Variables を自動的に読み込み、**「インフラ（Terraform）」と「アプリプログラム（gcloud等）」** を適切な順序でデプロイします。
+`apps/sample-app` のワークフローは、GitHub Variables を自動的に読み込み、**インフラ（Terraform）**をデプロイします。**アプリプログラムのデプロイ処理は、テンプレートには入っていません**（`_deploy_template.yml` の `Deploy Application` ステップはメッセージを出力するだけです）。アプリのデプロイ（gcloud など）は、このステップに各自で追加してください。
 
 ### 3.1 通常デプロイ (`app_deploy.yml`)
-このワークフローは、DEV → STG → PRD の順にデプロイし、未設定の環境はスキップします。
+このワークフローは、`main` への push では DEV → STG の順にデプロイし、未設定の環境はスキップします。PRD は、`workflow_dispatch` で `target_env=prd` を指定して手動実行したときだけデプロイされます。この実行では DEV と STG はスキップされるので、前段の環境での確認は、それまでの push のデプロイで済ませておきます。
+
+push で実行したときに Terraform のステップ（`Setup Terraform`・`Terraform Deploy`）が動くのは、`infra/` 配下が変わったときだけです。アプリのステップ（`Setup gcloud SDK`・`Deploy Application`）が動くのは、`app_deploy.yml` の `app` フィルター（`*.py`・`requirements.txt`）に一致するファイルか、`infra/` 配下が変わったときだけです。どちらも変わっていない push では、ジョブは成功しても何もデプロイされません。`Deploy Application` ステップに追加したデプロイ処理も同じ条件で動くので、ファイルを変えずにデプロイしたいときは、`workflow_dispatch` で `target_env` を指定して実行してください（手動実行では、指定した環境でどちらのステップも動きます）。
 
 #### デプロイの流れ
 1.  **DEV環境 (自動)**: `main` ブランチへのプッシュで自動実行されます。
