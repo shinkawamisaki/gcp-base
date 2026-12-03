@@ -27,13 +27,23 @@
 | 対象範囲 | ロール | 理由・目的 |
 | :--- | :--- | :--- |
 | 組織レベル | `roles/resourcemanager.projectCreator` | 新規プロジェクトの払い出し |
+| 組織レベル | `roles/iam.securityAdmin` | 組織の監査ログ設定（`google_organization_iam_audit_config`）。組織の IAM ポリシーを変更できる強い権限（判例 IAM-001） |
+| 組織レベル | `roles/logging.configWriter` | 組織の監査ログシンク（`google_logging_organization_sink`）の作成 |
+| 組織レベル | `roles/securitycenter.notificationConfigEditor` | Security Command Center の通知設定（`google_scc_v2_organization_notification_config`） |
+| 組織レベル | `roles/serviceusage.serviceUsageAdmin` | API の有効化 |
 | 請求レベル | `roles/billing.user` | 予算・請求の紐付け |
 | 請求レベル | `roles/billing.costsManager` | 予算アラートの設定・管理 (Foundation レイヤーで使用) |
 | フォルダレベル | `roles/resourcemanager.folderAdmin` | Workloads/Sandboxes フォルダ内の構造管理 |
+| フォルダレベル | `roles/resourcemanager.projectCreator` / `roles/resourcemanager.projectIamAdmin` | フォルダ配下のプロジェクトの作成と IAM 管理 |
 | フォルダレベル | `roles/compute.admin` | VPC・Firewall 等のネットワーク構築 |
 | フォルダレベル | `roles/storage.admin` | GCS バケットの管理 |
+| フォルダレベル | `roles/pubsub.admin` / `roles/cloudfunctions.admin` / `roles/cloudscheduler.admin` | 週次監査・サンドボックスの期限管理などで使う Pub/Sub・Cloud Functions・Cloud Scheduler の構築 |
+| フォルダレベル | `roles/serviceusage.serviceUsageAdmin` / `roles/iam.serviceAccountUser` | API の有効化と、Cloud Functions への SA の割り当て |
 | 管理 PJ | `roles/resourcemanager.projectIamAdmin` | 管理プロジェクト内の IAM 管理 |
 | 管理 PJ | `roles/editor` | 管理プロジェクト内のリソース作成 (Cloud Functions 等のデプロイ実務のため) |
+| 管理 PJ | `roles/iam.serviceAccountAdmin` | 管理プロジェクト内の SA の作成・管理 |
+| 管理 PJ | `roles/iam.workloadIdentityPoolViewer` / `roles/serviceusage.serviceUsageConsumer` | WIF プールの参照と API の利用 |
+| tfstate バケット | `roles/storage.admin` | Terraform State の読み書き |
 
 > **注記:** Runner SA (`prd-terraform-runner-sa`) の組織・フォルダレベル権限は、`bootstrap.sh` による初期セットアップ時に一度だけ付与されます。これらは、日々の `governance/admin` 配下の Terraform コードでは管理・変更の対象としません。これにより、**「強力な特権を日々の運用コードから物理的に隔離する」**という職務分掌を担保しています。
 
@@ -96,7 +106,7 @@ Project Factory を通じて作成された本番（prd）および検証（stg�
 ### 6.1 PR時のAI自動検閲 (Cloud Build PR Reviewer)
 設計思想（プロジェクト憲法）から逸脱した変更を未然に防ぐため、PR（Pull Request）作成時に Cloud Build 上で自律的に動作する AI検閲官（`scripts/pr_reviewer.py`）を提供しています。AI 検閲官は **Vertex AI を ADC で呼び出す鍵レス構成**で、API キーを持ちません。
 - **設計思想との整合性チェック**: Gemini が `AGENTS.md` と PR の差分を比較し、職務分掌や最小権限の原則に反する変更を検知します。不合格の場合は PR に「AI検閲官からのアドバイス」として自動コメントします。
-- **フェイルクローズ判定（`STRICT_AI_VERIFY=true`）**: 判定は「`RESULT: PASS` の明示一致」を合格条件とし、PASS/FAIL のいずれにも一致しない出力は「検閲不能」として **error でマージをブロック**します（従来の「`RESULT: FAIL` を含まなければ合格」という否定形判定は、プロンプトインジェクションや形式逸脱時に合格側へ倒れるため廃止）。PR の diff は `<diff>` デリミタで囲み、diff 内に埋め込まれた指示を実行しないようプロンプトで明示します（プロンプトインジェクション対策）。
+- **フェイルクローズ判定（`STRICT_AI_VERIFY=true` のとき。未指定時の既定は `false` で、その場合は警告を出して続行）**: 判定は「`RESULT: PASS` の明示一致」を合格条件とし、PASS/FAIL のいずれにも一致しない出力は「検閲不能」として **error でマージをブロック**します（従来の「`RESULT: FAIL` を含まなければ合格」という否定形判定は、プロンプトインジェクションや形式逸脱時に合格側へ倒れるため廃止）。PR の diff は `<diff>` デリミタで囲み、diff 内に埋め込まれた指示を実行しないようプロンプトで明示します（プロンプトインジェクション対策）。
 - **審査基準は base コミットから読む（自己参照の遮断）**: 検閲基準（`AGENTS.md` / `logs/active_rules.md`）を PR 適用後ではなく **PR の base コミット**から取得します。これにより「ルール自体を骨抜きにする PR」を“骨抜き前のルール”で審査でき、ルール削除を同じ diff で見逃す自己参照の穴を塞ぎます（diff 自体は従来どおり PR から取得）。
 - **Draft PR の扱い（判例 DX-001）**: Draft PR は FAIL でもブロックせず、Status Check を **Pending**（非ブロック）とします。Success にすると draft→ready 転換時に再検閲が走らず FAIL のまま通過できてしまうため、Pending とすることで「Ready for Review 時点から厳格にブロックする」を技術的に強制します。
 - **可用性の多層化（判例 OPS-008）**: fail-closed ゲートが Vertex 障害時にマージを止め続けないよう、①同一構成リトライ（バックオフ付き）→ ②フォールバックモデル（`gemini-2.5-pro`）→ ③フォールバックリージョン（`global`）の順に**同一 ADC の範囲で**自動切替します。**別ベンダーの AI は使いません**（writer=Claude / reviewer=Gemini の独立性維持・新規資格情報を増やさないため）。全構成が失敗した場合のみ STRICT 契約に到達し、長時間障害は break-glass 手順（管理者バイパス＋証跡＋復旧後の再検閲）で対応します。
