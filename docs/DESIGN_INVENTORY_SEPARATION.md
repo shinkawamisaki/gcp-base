@@ -1,4 +1,4 @@
-# 設計書：`inventory.json` の分割 (apps.json / sandboxes.json)
+# 設計書：プロジェクト台帳（`inventory.json`）の物理分離 (apps.json / sandboxes.json)
 
 > **状態**: 提案（未実装）。現在の main では、`governance/admin/factory/inventory.json` の 1 ファイルでアプリとサンドボックスの両方を管理しています。
 
@@ -12,7 +12,7 @@
 
 ## 2. 修正方針 (Strategy)
 
-### 2.1 `inventory.json` の分割
+### 2.1 台帳（`inventory.json`）の物理分離
 `inventory.json` を廃止し、役割の異なる 2 つのファイルに分割します。
 - **`apps.json`**: 本番・検証用プロジェクト（インフラチームによる承認制）。
 - **`sandboxes.json`**: 実験用サンドボックス（開発者によるセルフサービス・承認不要）。

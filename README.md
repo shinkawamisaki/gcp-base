@@ -15,7 +15,7 @@
 5.  **開発者向け自動セットアップ**
     - プロジェクトの作成が完了すると、開発者は `apps/sample-app` を自分のアプリリポジトリにコピーするだけで、WIF による apply・デプロイができます。
 6.  **AI による PR 自動レビュー (Cloud Build CI)**
-    - AI検閲官（`scripts/pr_reviewer.py`。Status 名は `AI-Verifier`）が Gemini 2.5 Flash を使い、Pull Request 作成時に設計思想 (`AGENTS.md`) および判例（`logs/active_rules.md`。過去の人間の判断）との整合性を自動レビュー。PASS した変更は「誰が・何のために・どのような変更をしたか」をまとめた変更記録（`pr_reviewer.py` のログでは「逆引き仕様書」と表示）を自動生成して GCS バケットにアップロードし、検証結果を GitHub PR コメントとしてフィードバック（Suggested Changes 含む）します。
+    - AI検閲官（`scripts/pr_reviewer.py`。Status 名は `AI-Verifier`）が Gemini 2.5 Flash を使い、Pull Request 作成時に設計思想 (`AGENTS.md`) および判例（`logs/active_rules.md`。過去の人間の判断）との整合性を自動レビュー。PASS した変更は「誰が・何のために・どのような変更をしたか」をまとめた逆引き仕様書を自動生成して GCS バケットにアップロードし、検証結果を GitHub PR コメントとしてフィードバック（Suggested Changes 含む）します。
 7.  **CIS GCP ベースライン Checkov (governance / modules)**
     - Google Cloud CIS Benchmark に基づく Checkov が `governance/` と `modules/` を対象に MEDIUM 以上の脆弱性をハードフェイルでブロック。客観的なIAM・ネットワーク・削除保護チェックはツールに委譲し、AIは設計判断に集中します。
 8.  **Datadog メトリクス監視（ON/OFF 切り替え可）**
@@ -42,7 +42,7 @@ graph TD
     end
 
     subgraph "3. 証跡の自動生成 (AI Documentation)"
-        G --> H[Gemini: 変更記録の生成]
+        G --> H[Gemini: 逆引き仕様書の生成]
         H --> I[(GCS: changelog-store)]
     end
 
@@ -210,7 +210,7 @@ WIF（GitHub連携）、予算通知、死活監視（Uptime Check）などを�
 ## セキュリティ設計 (Security by Design)
 
 - **IPO対応のガバナンス**: `owner` は誰にも付けません。`editor` は、管理プロジェクトの Runner SA と、stg/audit 環境・sandbox（dev 環境）の Manager SA にだけ付けます（`prd` の SA は Viewer のみ。付ける箇所では、Checkov の skip に理由を書いています）。Runner SA に付けるプロジェクト単位のシークレット参照権限は、`prd-`/`infra-` プレフィックスの IAM 条件（Conditions）で絞ります（GitHub App や Slack 通知用など一部のシークレットは、シークレット単位で個別に付与しています）。
-- **SA キーの禁止**: WIF によるキーレス認証に加え、組織ポリシー `iam.disableServiceAccountKeyCreation` / `iam.disableServiceAccountKeyUpload` で SA キーの作成・アップロードを組織レベルで禁止しているため、長期間有効な SA キーを発行できません。
+- **鍵レス統制（SA キーの禁止）**: WIF による鍵レス認証に加え、組織ポリシー `iam.disableServiceAccountKeyCreation` / `iam.disableServiceAccountKeyUpload` で SA キーの作成・アップロードを組織レベルで禁止しているため、長期間有効な SA キーを発行できません。
 - **AI による自動レビュー**: コード変更はマージ前に AI検閲官（Gemini）が `AGENTS.md`・判例集に基づいて自動レビュー。判定は `RESULT: PASS` の明示一致を合格条件とします。審査基準（`AGENTS.md`・判例集）は PR の変更後ではなく base コミット時点のものを読み込むため、審査基準を緩める PR も、緩める前の基準で検閲されます。Vertex 障害時はリトライ＋モデル/リージョンのフォールバックで可用性を確保（別ベンダーは使用しません）。
     - **検閲不能時の挙動 (`STRICT_AI_VERIFY`)**: AIが検閲を実行**できない**場合（SDK欠落・Vertex APIエラー・想定外応答等）の扱いは環境変数 `STRICT_AI_VERIFY` で切り替えます。**OSS 既定は `false`（fail-open: 警告を出して続行）**で、導入のハードルを下げるための意図的な設定です。**本番運用では `true`（fail-closed: 検閲不能ならマージをブロック）を推奨**します。なお、AIが違反を**検知した**場合（`RESULT: FAIL`）は `STRICT_AI_VERIFY` の値に関わらず常にブロックされます（Draft PR を除く）。
 - **WIF の厳格化**: 各リポジトリのブランチに対して最小権限の Service Account を紐づけ、ワイルドカード（*）による認証を禁止。
