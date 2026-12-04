@@ -1,10 +1,10 @@
 # GCP-base: 詳細アーキテクチャ設計ガイド
 
-## 1. 職務分掌に基づく SA・State の分離
+## 1. 職務分掌に基づく物理隔離（SA・State の分離）
 本基盤はIPOを見据えた内部統制を支えるため、組織ポリシーとそれ以外の基盤リソースを、Terraform のディレクトリ・State・実行する SA の単位で分けています。
 
 - **Governance領域 (`governance/org-policies`)**: 
-    - 組織全体のガードレール（組織ポリシー）を定義。
+    - 組織全体のガードレール（憲法）を定義。
     - **特権 SA (`prd-org-policy-sa`)** が管理。
     - State は `terraform/org-policies/` に分けて保存。
 - **Admin領域 (`governance/admin`)**: 
@@ -54,8 +54,8 @@
 | `stg` / `audit` | `roles/editor` | 検証・監査環境での迅速なリソース構築・変更 |
 | `prd` | `roles/viewer` | 本番環境での誤操作防止（※デプロイは Runner SA が実行） |
 
-### 2.4 本番デプロイは Runner SA で実行
-本番環境（prd）へのデプロイには、プロジェクト固有の SA ではなく、管理プロジェクトの Runner SA を使用します。これにより、本番環境への変更はすべて Runner SA 経由になり、管理プロジェクトでまとめて監査・制御できます。
+### 2.4 本番デプロイは Runner SA で実行（Handover 戦略）
+本番環境（prd）へのデプロイには、プロジェクト固有の SA ではなく、管理プロジェクトの Runner SA を使用します。これにより、本番環境への変更はすべて Runner SA 経由になり、管理プロジェクトでまとめて監査・制御できます（Handover 戦略）。
 
 ### 2.5 動的 WIF バインディング
 `inventory.json` に記載された GitHub リポジトリ名と完全一致するリポジトリだけが、そのプロジェクトの SA を impersonate できるように、WIF の権限を自動で設定します。ワイルドカードは使わず、「1リポジトリ 1SA」の原則に従います。
@@ -77,7 +77,7 @@
     - `enforce = TRUE` により、許可していないドメインの SA などを IAM ポリシーに追加しようとすると、組織ポリシーで拒否されます。
 - **`iam.disableServiceAccountKeyCreation` / `iam.disableServiceAccountKeyUpload`**:
     - サービスアカウントキーの新規作成・外部で作成したキーのアップロードを組織レベルで禁止。
-    - 本基盤は WIF によるキーレス運用（リポジトリ内に SA キーはゼロ）で、このポリシーにより手動での SA キー発行もできなくなるため、SA キーを使わない運用を、運用ルールではなく組織ポリシーで強制できます。長命クレデンシャルの排除は PII 取扱・IPO 監査（アクセス経路の説明責任）の基本要件です。既存の運用は SA キーを使っていないため影響はなく、例外が必要な場合はフォルダ単位の override で限定許可し `logs/judgments.md` に記録します。
+    - 本基盤は WIF による完全鍵レス運用（リポジトリ内に SA キーはゼロ）で、このポリシーにより手動での SA キー発行もできなくなるため、SA キーを使わない運用を、運用ルールではなく組織ポリシーで強制できます。長命クレデンシャルの排除は PII 取扱・IPO 監査（アクセス経路の説明責任）の基本要件です。既存の運用は SA キーを使っていないため影響はなく、例外が必要な場合はフォルダ単位の override で限定許可し `logs/judgments.md` に記録します。
 
 ## 4. 堅牢性と Security by Design
 
@@ -100,7 +100,7 @@ Project Factory を通じて作成された本番（prd）および検証（stg�
 - **フォルダ横断スキャン**: 特定のプロジェクトだけでなく、指定したフォルダ（Workloads, Sandboxes 等）配下の全プロジェクトを自動で列挙し、ファイアウォール全開放や公開バケットなどのリスクを検知。
 - **高度なリスク検知**: IAP (Identity-Aware Proxy) を介さない SSH 直接露出の検知や、重要サービスの監査ログ設定状況を精査。
 - **AIによる客観的な要約**: スキャン結果の警告項目から「今すぐ対応すべき Top5」を Gemini が選び、Slack に客観的なトーンで通知。
-- **キーレス認証（最小権限）**: AI 要約は **Vertex AI** を ADC（監査 SA の `roles/aiplatform.user`）で呼び出すため、Gemini API キーを保存・管理する必要がありません。呼び出しは Vertex AI 経由なので、VPC-SC / データレジデンシー / Cloud Audit Logs といった組織の統制（IPO 監査・最小権限）がそのまま適用されます。
+- **鍵レス認証（最小権限）**: AI 要約は **Vertex AI** を ADC（監査 SA の `roles/aiplatform.user`）で呼び出すため、Gemini API キーを保存・管理する必要がありません。呼び出しは Vertex AI 経由なので、VPC-SC / データレジデンシー / Cloud Audit Logs といった組織の統制（IPO 監査・最小権限）がそのまま適用されます。
 - **証跡保存**: 監査結果は GCS バケットに Markdown 形式で保存され、後からの監査対応（IPO 審査等）にも利用可能。
 
 ### 6.1 PR時のAI自動検閲 (Cloud Build PR Reviewer)
@@ -110,16 +110,16 @@ Project Factory を通じて作成された本番（prd）および検証（stg�
 - **審査基準は base コミットから読む**: 検閲基準（`AGENTS.md` / `logs/active_rules.md`）を PR 適用後ではなく **PR の base コミット**から取得します。ルールを緩める・削除する PR も変更前のルールで審査されるため、PR の中でルールを消して、その PR 自身の違反を見逃させることはできません（diff 自体は従来どおり PR から取得）。ただし、base にある基準ファイルを GitHub API で取得できなかったときは、この保証は成り立ちません。一時的なエラー（429・500・502・503・504、または通信エラーやタイムアウト）のときは、警告を出して PR 側の版を読みます（PR 側にもそのファイルが無いとき、たとえば PR がそのファイルを削除したときは、その基準は無いものとして、警告を出して審査を続けます）。それ以外のエラー（401・403 など）のときは、PR 側の版は読まず、その基準は無いものとして、警告を出して審査を続けます。base に無い基準ファイル（404。その PR で新しく追加した基準）も無いものとして扱い、次の PR から有効になります。
 - **Draft PR の扱い（判例 DX-001）**: Draft PR は FAIL でも Failure にせず、Status Check を **Pending** にします（Draft PR はもともとマージできないため、Pending でも作業は止まりません）。Success にすると、Ready for Review にしたときに再検閲が実行されず、FAIL のまま必須チェックを通過してしまうためです。Pending なら、Ready for Review にした後、再実行で PASS になるまでマージできません。
 - **可用性の多層化（判例 OPS-008）**: fail-closed ゲートが Vertex 障害時にマージを止め続けないよう、①同一構成リトライ（バックオフ付き）→ ②フォールバックモデル（`gemini-2.5-pro`）→ ③フォールバックリージョン（`global`）の順に**同一 ADC の範囲で**自動切替します。**別ベンダーの AI は使いません**（writer=Claude / reviewer=Gemini の独立性維持・新規資格情報を増やさないため）。全構成が失敗した場合のみ `STRICT_AI_VERIFY` の設定に従い（true ならマージをブロック）、長時間障害は break-glass 手順（管理者バイパス＋証跡＋復旧後の再検閲）で対応します。
-- **変更記録の自動生成とGCS保存**: 承認（PASS）された変更については、AI が「誰が、何のために、どのような変更をしたか」を説明する変更記録（`pr_reviewer.py` のログでは「逆引き仕様書」と表示）を自動生成し、Gitリポジトリの肥大化を防ぐため、リポジトリにはコミットせず GCS バケット (`gs://[PROJECT_ID]-changelog-store`) にアップロードし、IPO 審査の証跡とします。
+- **逆引き仕様書の自動生成とGCS保存**: 承認（PASS）された変更については、AI が「誰が、何のために、どのような変更をしたか」を説明する逆引き仕様書を自動生成し、Gitリポジトリの肥大化を防ぐため、リポジトリにはコミットせず GCS バケット (`gs://[PROJECT_ID]-changelog-store`) にアップロードし、IPO 審査の証跡とします。
 - **判例集の参照**: AI検閲官は `AGENTS.md`（憲法）に加え `logs/active_rules.md`（人間が下した判断の判例集）を読み込み、過去の例外や判断を憲法より優先して適用します。
 - **Datadog 連携**: AI検閲官の判定結果を Datadog へ送信します。`result` / `category`（IAM・SECRET・NETWORK 等）/ `author` / `is_draft` 等のタグが付与されます（`DATADOG_ENABLED=false` で無効化可能）。
-- **Checkov (CIS GCP)**: `governance/` および `modules/` に対して CIS Google Cloud Platform Foundation Benchmark を適用。IAM・ネットワーク・削除保護等の客観的チェックはツールに委譲し、AI検閲官は設計判断に集中します。例外（Runner SA やプロジェクトの SA に付ける `roles/editor` 等）はグローバル除外ではなく該当リソースへのインライン skip に限定し、新規の過剰権限付与が再び検知される状態を維持します。
+- **Checkov (CIS GCP)**: `governance/` および `modules/` に対して CIS Google Cloud Platform Foundation Benchmark を適用。IAM・ネットワーク・削除保護等の客観的チェックはツールに委譲し、AI検閲官は設計判断に集中します。例外（Handover 戦略で Runner SA やプロジェクトの SA に付ける `roles/editor` 等）はグローバル除外ではなく該当リソースへのインライン skip に限定し、新規の過剰権限付与が再び検知される状態を維持します。
 
 ## 7. ガバナンスの強制
 個別のプロジェクト設定に依存せず、組織全体で一律のガードレールを適用しています。
 - **データアクセスログの一括有効化**: 組織レベルで IAM, Secret Manager, Storage の監査ログ（`ADMIN_READ` / `DATA_READ` / `DATA_WRITE`）を強制有効化し、IPO 審査に耐えうるトレーサビリティを確保。
     - **所有権の一本化（判例 IAM-001）**: 組織監査ログ（`google_organization_iam_audit_config`）は、組織レベル `setIamPolicy` 権限（`roles/iam.securityAdmin`）を持つ **Runner SA 管轄の foundation/security_base** で一元管理します。以前は `governance/org-policies`（特権 SA 管轄）にも同じ宣言がありましたが、このリソースは組織とサービスの組み合わせごとに設定全体を上書きするため、2 つの State から管理すると apply のたびに互いの設定を上書きしてしまうので撤去しました。特権 SA（`prd-org-policy-sa`）には組織 `setIamPolicy` を**与えません**（与えると自己昇格でき、§1 で SA を分けた意味がなくなるため）。
-- **SA キーの禁止**: 上記 §3 のとおり、SA キーの作成・アップロードを組織ポリシーで禁止しているため、組織内のプロジェクトでは SA キーを作成・アップロードできず、WIF によるキーレス運用になります。
+- **鍵レス統制（SA キーの禁止）**: 上記 §3 のとおり、SA キーの作成・アップロードを組織ポリシーで禁止しているため、組織内のプロジェクトでは SA キーを作成・アップロードできず、WIF による鍵レス運用になります。
 - **最小権限のビルド環境**: 監査ボットや予算通知ボット等、すべての運用系 Cloud Functions のデプロイにおいてデフォルトの強力なサービスアカウントを排除し、特定リポジトリに限定した専用ビルド SA を採用。ビルド SA の GCS 読み取りは `gcf-v2-sources-` 等の必要バケットに限定する IAM Condition を付与し、tfstate 等の高価値バケットへの到達を防ぎます。
 
 ## 8. ネットワーク設計思想

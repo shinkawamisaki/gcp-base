@@ -60,7 +60,7 @@ flowchart LR
 
 開発を担当するAIエージェント（Claude Code）はセッション間でコンテキストを保持しないため、必要な記憶は用途別に永続化先を分け、ファイルシステムまたは個人メモリに残す。
 
-> **writer と AI検閲官の関係:** 設計思想は `AGENTS.md`（全モデル共通の憲法）に定め、writer・AI検閲官の双方がこれに従う。writer（Claude Code）は CLAUDE.md 経由で `AGENTS.md` を取り込み「正しいコードを書くため」に参照する。AI検閲官（Layer 2 D / Gemini）は同じ憲法で独立に照合する強制ゲート。二段レビューの価値は、writer が審査基準を知らないことではなく、別のモデル（Gemini）が独立したゲートとして検査することにあり、writer が「レビュー通過」を目的化しないことが要点（Goodhart の罠の回避）。
+> **writer と reviewer の関係:** 設計思想は `AGENTS.md`（全モデル共通の憲法）に定め、writer・reviewer の双方がこれに従う。writer（Claude Code）は CLAUDE.md 経由で `AGENTS.md` を取り込み「正しいコードを書くため」に参照する。reviewer（AI検閲官 / Layer 2 D / Gemini）は同じ憲法で独立に照合する強制ゲート。二段レビューの価値は、writer が審査基準を知らないことではなく、別のモデル（Gemini）が独立したゲートとして検査することにあり、writer が「レビュー通過」を目的化しないことが要点（Goodhart の罠の回避）。
 
 記憶の永続化先は、種別ごとに次の3経路に分ける（Cline 時代の単一ノート `logs/ai-notes.md` は廃止）：
 
@@ -157,7 +157,7 @@ flowchart TD
     AR2["logs/active_rules.md<br>upsert・最新のみ<br>AI検閲官が参照する現在有効な判例"]
     PR2["GitHub PRコメント<br>AI検閲官の判定結果<br>PASS / FAIL + 理由"]
     CS["GitHub Commit Status<br>マージブロックの根拠"]
-    GCS["GCS change-logs/<br>自動生成・PASS時のみ<br>変更記録<br>誰が何のために何を変えたか"]
+    GCS["GCS change-logs/<br>自動生成・PASS時のみ<br>逆引き仕様書<br>誰が何のために何を変えたか"]
     DD["Datadog<br>gcp.ai_verifier.review<br>result / author / category タグ<br>FAIL傾向の可視化"]
     J2 -->|同時に更新| AR2
     AR2 -->|pr_reviewer.py が毎PR読み込む| PR2

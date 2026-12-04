@@ -28,19 +28,19 @@
 
 有効期限が来ると、`inventory.json` の定義と GCP 上のプロジェクトの両方を自動で削除し、使われないプロジェクトが残って課金され続けることを防ぐ仕組みです。
 
-### 2.1 `inventory.json` 経由の自動削除フロー (GitOps Cleanup)
+### 2.1 台帳（`inventory.json`）同期型の自動削除フロー (GitOps Cleanup)
 ボットが GCP のプロジェクトを直接削除するのではなく、以下の 4 ステップで削除します。
 
 1.  **検知**: `sandbox_lifecycle` ボットが日次で稼働（既定 朝7時 JST。`lifecycle_schedule` 変数で変更可）。ラベル `expiry_date`（日単位 `YYYY-MM-DD`）を現在日付と比較。同じ実行で「あと N 日」のカウントダウン警告も始業前に通知する。
 2.  **削除依頼 (Slack & GitHub)**: 期限切れを検知すると、ボットが Slack に「自動クリーンアップ開始」を通知し、GitHub API を叩いて `platform-delete-sandbox.yml` を起動。
     - **認証**: **GitHub App** のインストールアクセストークンを使用（PAT からの移行により、特定リポジトリへの最小権限アクセスを実現）。
     - **入力の安全な取り扱い**: `platform-create-sandbox.yml` / `platform-delete-sandbox.yml` は `workflow_dispatch` の入力（`sandbox_id` / `github_repo`）を `run:` ブロックへ直接展開せず、すべて環境変数経由で受け取り、シェル内では `"$VAR"` 参照に統一します。さらに冒頭で形式検証（`sandbox_id`: `^[a-z0-9][a-z0-9-]{0,29}$`、`github_repo`: `owner/repo`）を行い、入力経由のスクリプトインジェクション（任意コマンド実行→`main` 直 push→本番 apply 到達）を遮断します。
-3.  **`inventory.json` の更新**: ワークフローが `inventory.json` から当該サンドボックスの定義を自動削除し、`main` に Push。
+3.  **台帳（`inventory.json`）の更新**: ワークフローが `inventory.json` から当該サンドボックスの定義を自動削除し、`main` に Push。
 4.  **プロジェクトの削除**: `main` への Push をトリガーに `platform-admin.yml` で Terraform が起動。「定義が消えた」ことを検知し、GCP 上のプロジェクトを安全に削除（destroy）する。
 
 ---
 
-## 3. アプリケーション・デプロイ戦略
+## 3. アプリケーション・デプロイ戦略 (Handover Strategy)
 
 職務分掌を維持しつつ本番環境にデプロイするための設計（本番への変更は Runner SA だけが行う）と、環境を跨ぐパイプラインの仕様です。
 
@@ -83,7 +83,7 @@
 
 ## 5. 職務分掌と権限の分離 (Separation of Duties)
 
-IPO 審査における「内部統制」の要件を満たすため、SA を役割ごとに分け、強い権限が 1 つの SA に集中しないようにしています。
+IPO 審査における「内部統制」の要件を満たすため、SA を役割ごとに分け、強い権限が 1 つの SA に集中しないよう物理隔離しています。
 
 - **特権 SA (`prd-org-policy-sa`)**: 組織ポリシーのみを変更可能。実プロジェクトの作成は不可。
 - **Runner SA (`prd-terraform-runner-sa`)**: プロジェクト作成やリソース操作を担当。組織ポリシーの変更は不可。

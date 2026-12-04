@@ -25,7 +25,7 @@
    * **最終**: AIエージェントが勝手に権限を広げないか監視する「AI検閲官」。
    * **理由**: 人間のエンジニアがレビューできない間に、AIエージェントが「動かすこと」を優先して必要以上に広いIAM権限を付与するのを防ぐため、より「セキュリティ・統制」に特化した役割に変更しました。
 3. **「証跡の保存先」をコストと実用性で見直し**
-   * **最初**: ログや変更記録（`pr_reviewer.py` のログでは「逆引き仕様書」と表示）を Datadog に保存（案）。
+   * **最初**: ログや逆引き仕様書（変更証跡）を Datadog に保存（案）。
    * **最終**: PRへの自動コメント ＋ GCS（Google Cloud Storage）への保存。（※Datadogへの保存もオプションとして選択可能）
    * **理由**: プレシリーズAの段階でDatadogに長文ドキュメントを貯めるとコストが高すぎるため、開発者がすぐ見られる「PRコメント」と、監査法人が後で確認できる「GCS」に分けることで、現実的かつ安価な構成にしました。Datadogを使う実装部分もオプションとして残しており、将来的な要件に応じて選べるようにしています。
 
@@ -85,7 +85,7 @@
     *   **想定外出力のフェイルクローズ**: AI応答が `RESULT: PASS` / `RESULT: FAIL` のいずれにも一致しない場合は「検閲不能」として扱い、`STRICT_AI_VERIFY` の設定に従う（true なら error でブロック）。従来の「FAILを含まなければ合格」という判定は、プロンプトインジェクションや出力形式の崩れがあると合格になってしまうため廃止。diff は `<diff>` デリミタで囲み、diff 内に含まれる指示を実行しないようプロンプトで明示する。
     *   **PASSの場合**: 既存コメントを「✅ AI検閲を通過しました」に更新し Status Check を Success に。
     *   **FAILの場合（Ready for Review時）**: 指摘事項・修正案（Suggested Changes）をPRコメントに更新/投稿。Status CheckをFailureにしてマージをブロック。AIは `CATEGORY: IAM|SECRET|NETWORK|HARDCODING|POLICY|OTHER` を出力し、Datadogタグとして使用する。
-6.  **変更記録の生成**: PASSした場合、Geminiに変更記録を生成させ GCS (`gs://[PROJECT_ID]-changelog-store/`) へアップロード。
+6.  **逆引き仕様書の生成**: PASSした場合、Geminiに逆引き仕様書を生成させ GCS (`gs://[PROJECT_ID]-changelog-store/`) へアップロード。
 7.  **Datadogメトリクス送信**: `DATADOG_ENABLED=true` の場合のみ送信。メトリクス名 `gcp.ai_verifier.review`、タグは `result` / `category` / `author` / `is_draft` / `repo` / `pr_number`。
 
 ### 3.3 Cloud Build パイプライン (`cloudbuild-pr.yaml`)
